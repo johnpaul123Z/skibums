@@ -97,7 +97,8 @@ export async function GET(request: Request) {
 
     if (category === 'everything') {
       const hasMultipleSources = new Set(jobs.map((j: { company?: string }) => j.company)).size > 1;
-      if (hasMultipleSources || jobs.length === 0) {
+      // Do not cache an empty scrape for 24 hours or the board stays blank after a failed launch.
+      if (hasMultipleSources && jobs.length > 0) {
         setCached(payload);
       }
     }

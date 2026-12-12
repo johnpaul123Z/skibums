@@ -1,7 +1,61 @@
+import './puppeteer-env';
 import axios from 'axios';
 import * as cheerio from 'cheerio';
-import puppeteer from 'puppeteer';
+import puppeteer, { type Browser } from 'puppeteer';
 import { Job } from './types';
+
+const CHROME_ARGS = [
+  '--no-sandbox',
+  '--disable-setuid-sandbox',
+  '--disable-dev-shm-usage',
+  '--disable-gpu',
+];
+
+// One Chrome at a time. The homepage scrapes every resort together, and
+// launching them in parallel OOMs the Render instance and the deploy dies.
+let chromeSlot: Promise<void> = Promise.resolve();
+
+async function launchBrowser(): Promise<Browser> {
+  let openSlot: () => void = () => {};
+  const previous = chromeSlot;
+  chromeSlot = new Promise<void>((resolve) => {
+    openSlot = resolve;
+  });
+  await previous;
+
+  let released = false;
+  const release = () => {
+    if (released) return;
+    released = true;
+    openSlot();
+  };
+  const safety = setTimeout(release, 90_000);
+
+  try {
+    const browser = await puppeteer.launch({
+      headless: true,
+      args: CHROME_ARGS,
+    });
+    const originalClose = browser.close.bind(browser);
+    browser.close = async () => {
+      clearTimeout(safety);
+      try {
+        await originalClose();
+      } finally {
+        release();
+      }
+    };
+    browser.on('disconnected', () => {
+      clearTimeout(safety);
+      release();
+    });
+    return browser;
+  } catch (error) {
+    clearTimeout(safety);
+    release();
+    throw error;
+  }
+}
 
 /**
  * Vail Resorts job category URLs
@@ -333,10 +387,7 @@ export async function scrapeAlterraJobs(): Promise<ScrapedJob[]> {
   console.log('🏔️ Scraping Alterra Mountain Company jobs...', ALTERRA_JOBS_URL);
 
   try {
-    const browser = await puppeteer.launch({
-      headless: true,
-      args: ['--no-sandbox', '--disable-setuid-sandbox'],
-    });
+    const browser = await launchBrowser();
 
     const page = await browser.newPage();
     await page.setUserAgent('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36');
@@ -421,7 +472,7 @@ const PAYCOM_JOBS_URL = 'https://www.paycomonline.net/v4/ats/web.php/portal/90FB
  */
 async function scrapeMammothJobs(): Promise<ScrapedJob[]> {
   try {
-    const browser = await puppeteer.launch({ headless: true, args: ['--no-sandbox', '--disable-setuid-sandbox'] });
+    const browser = await launchBrowser();
     const page = await browser.newPage();
     await page.setUserAgent('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36');
     await page.goto(MAMMOTH_JOBS_URL, { waitUntil: 'networkidle2', timeout: 30000 });
@@ -464,7 +515,7 @@ async function scrapeMammothJobs(): Promise<ScrapedJob[]> {
  */
 async function scrapeDeerValleyJobs(): Promise<ScrapedJob[]> {
   try {
-    const browser = await puppeteer.launch({ headless: true, args: ['--no-sandbox', '--disable-setuid-sandbox'] });
+    const browser = await launchBrowser();
     const page = await browser.newPage();
     await page.setUserAgent('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36');
     await page.goto(DEER_VALLEY_JOBS_URL, { waitUntil: 'networkidle2', timeout: 30000 });
@@ -569,7 +620,7 @@ async function scrapeBigBearJobs(): Promise<ScrapedJob[]> {
  */
 async function scrapeADPJHMJobs(): Promise<ScrapedJob[]> {
   try {
-    const browser = await puppeteer.launch({ headless: true, args: ['--no-sandbox', '--disable-setuid-sandbox'] });
+    const browser = await launchBrowser();
     const page = await browser.newPage();
     await page.setUserAgent('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36');
     await page.goto(ADP_JHM_URL, { waitUntil: 'networkidle2', timeout: 30000 });
@@ -608,7 +659,7 @@ async function scrapeADPJHMJobs(): Promise<ScrapedJob[]> {
  */
 async function scrapeSunValleyJobs(): Promise<ScrapedJob[]> {
   try {
-    const browser = await puppeteer.launch({ headless: true, args: ['--no-sandbox', '--disable-setuid-sandbox'] });
+    const browser = await launchBrowser();
     const page = await browser.newPage();
     await page.setUserAgent('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36');
     await page.goto(SUN_VALLEY_JOBS_URL, { waitUntil: 'networkidle2', timeout: 30000 });
@@ -647,7 +698,7 @@ async function scrapeSunValleyJobs(): Promise<ScrapedJob[]> {
  */
 async function scrapePaycomJobs(): Promise<ScrapedJob[]> {
   try {
-    const browser = await puppeteer.launch({ headless: true, args: ['--no-sandbox', '--disable-setuid-sandbox'] });
+    const browser = await launchBrowser();
     const page = await browser.newPage();
     await page.setUserAgent('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36');
     await page.goto(PAYCOM_JOBS_URL, { waitUntil: 'networkidle2', timeout: 30000 });
@@ -689,10 +740,7 @@ export async function scrapeBoyneJobs(): Promise<ScrapedJob[]> {
   console.log('⛷️ Scraping Boyne Resorts jobs...', BOYNE_JOBS_URL);
   
   try {
-    const browser = await puppeteer.launch({
-      headless: true,
-      args: ['--no-sandbox', '--disable-setuid-sandbox'],
-    });
+    const browser = await launchBrowser();
 
     const page = await browser.newPage();
     await page.setUserAgent('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36');
@@ -876,10 +924,7 @@ async function scrapeBoyneJobsAxios(): Promise<ScrapedJob[]> {
 export async function scrapePowdrJobs(): Promise<ScrapedJob[]> {
   console.log('🏂 Scraping Powdr jobs (Workday)...', POWDR_JOBS_URL);
   try {
-    const browser = await puppeteer.launch({
-      headless: true,
-      args: ['--no-sandbox', '--disable-setuid-sandbox'],
-    });
+    const browser = await launchBrowser();
     const page = await browser.newPage();
     await page.setUserAgent('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36');
     await page.goto(POWDR_JOBS_URL, {

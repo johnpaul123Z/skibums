@@ -19,9 +19,13 @@ export const metadata: Metadata = {
 export const revalidate = 86400;
 
 async function getJobs() {
+  // Do not call the live scraper while Render is building. That request
+  // launches Chrome on the instance that is being replaced and stalls or kills the deploy.
+  if (process.env.NEXT_PHASE === "phase-production-build") return [];
   try {
     const res = await fetch(`${baseUrl}/api/jobs/scrape?category=everything`, {
       next: { revalidate: 3600 },
+      signal: AbortSignal.timeout(15000),
     });
     const data = await res.json();
     if (data?.success && Array.isArray(data.jobs)) return data.jobs;

@@ -4,17 +4,16 @@ services:
     env: node
     region: oregon
     plan: free
-    buildCommand: |
+    # Drop the stale Chrome 127 path before install. If that env var is set,
+    # Puppeteer skips the browser download and the build has nothing to launch.
+    buildCommand: >-
+      unset PUPPETEER_EXECUTABLE_PATH &&
       npm install &&
-      npm run build &&
-      npx puppeteer browsers install chrome
+      npx puppeteer browsers install chrome &&
+      npm run build
     startCommand: npm start
     envVars:
       - key: NODE_VERSION
         value: 20.11.0
       - key: NEXT_PUBLIC_MAPBOX_TOKEN
         sync: false
-      - key: PUPPETEER_SKIP_CHROMIUM_DOWNLOAD
-        value: false
-      - key: PUPPETEER_EXECUTABLE_PATH
-        value: /opt/render/.cache/puppeteer/chrome/linux-127.0.6533.119/chrome-linux64/chrome

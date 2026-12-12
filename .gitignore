@@ -36,6 +36,9 @@ yarn-error.log*
 # vercel
 .vercel
 
+# puppeteer browser downloaded during the Render build
+/.cache
+
 # typescript
 *.tsbuildinfo
 next-env.d.ts
